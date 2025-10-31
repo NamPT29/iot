@@ -14,9 +14,9 @@ import axios from "axios";
 
 function ActionHistory(props) {
   const [record, setRecord] = useState([]);
-  const [dateFilter, setDateFilter] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [deviceFilter, setDeviceFilter] = useState("");
+  const [actionFilter, setActionFilter] = useState("");
   const [sort, setSort] = useState("desc");
   const [activeColumn, setActiveColumn] = useState(null);
 
@@ -32,8 +32,8 @@ function ActionHistory(props) {
   useEffect(() => {
     fetchData({
       searchTerm,
-      dateFilter,
       deviceFilter,
+      actionFilter,
     });
     return () => {
       if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
@@ -195,8 +195,8 @@ function ActionHistory(props) {
   const handleSearch = () => {
     fetchData({
       searchTerm,
-      dateFilter,
       deviceFilter,
+      actionFilter,
     });
   };
 
@@ -208,16 +208,16 @@ function ActionHistory(props) {
     setDeviceFilter(e.target.value);
   };
 
-  const handleDateFilterChange = (e) => {
-    setDateFilter(e.target.value);
+  const handleActionFilterChange = (e) => {
+    setActionFilter(e.target.value);
   };
 
   const handlePageChange = (event, value) => {
     setCurrentPage(value);
     fetchData({
       searchTerm,
-      dateFilter,
       deviceFilter,
+      actionFilter,
       pageSize,
       currentPage: value,
     });
@@ -229,7 +229,7 @@ function ActionHistory(props) {
     fetchData({
       searchTerm,
       deviceFilter,
-      dateFilter,
+      actionFilter,
       pageSize: newSize,
       currentPage,
     });
@@ -245,7 +245,7 @@ function ActionHistory(props) {
         </CContainer>
       </CHeader>
 
-      <div className="mb-4 d-flex justify-content-center">
+      <div className="mb-4 d-flex justify-content-center align-items-center">
         <select
           className="form-select me-3"
           style={{ maxWidth: "150px" }}
@@ -256,6 +256,17 @@ function ActionHistory(props) {
           <option value="đèn">Đèn</option>
           <option value="điều hoà">Điều hoà</option>
           <option value="quạt">Quạt</option>
+        </select>
+
+        <select
+          className="form-select me-3"
+          style={{ maxWidth: "150px" }}
+          onChange={handleActionFilterChange}
+          value={actionFilter}
+        >
+          <option value="">Tất cả hành động</option>
+          <option value="bật">Bật</option>
+          <option value="tắt">Tắt</option>
         </select>
 
         <div className="input-group" style={{ maxWidth: "300px" }}>
@@ -278,14 +289,6 @@ function ActionHistory(props) {
           Tìm kiếm
         </button>
       </div>
-
-      <input
-        type="date"
-        className="form-control me-3"
-        style={{ maxWidth: "200px" }}
-        onChange={handleDateFilterChange}
-        value={dateFilter}
-      />
 
       <DataTable columns={columns} data={record} highlightOnHover />
 

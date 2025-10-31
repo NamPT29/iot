@@ -27,7 +27,7 @@ function Dashboard() {
     temperature: [],
     humidity: [],
     lux: [],
-  })
+  });
 
   const fetchData = async () => {
     try {
@@ -39,7 +39,7 @@ function Dashboard() {
       setTemperature(res.data[0].temperature);
       setHumidity(res.data[0].humidity);
       setLux(res.data[0].lux);
-      
+
       const tempData = res.data.map((item) => item.temperature);
       const humidityData = res.data.map((item) => item.humidity);
       const luxData = res.data.map((item) => item.lux);
@@ -48,8 +48,7 @@ function Dashboard() {
         temperature: tempData,
         humidity: humidityData,
         lux: luxData,
-      })
-
+      });
     } catch (error) {
       console.error("Error fetching status:", error);
     }
@@ -64,7 +63,6 @@ function Dashboard() {
     const interval = setInterval(fetchData, 3000); // Fetch every 3 seconds
     return () => clearInterval(interval); // Cleanup interval on unmount
   }, []); // Empty array to ensure it only runs on mount
-  
 
   const [loading, setLoading] = useState({
     fan: false,
@@ -79,7 +77,10 @@ function Dashboard() {
       action: action,
     };
     try {
-      const res = await axios.post('http://localhost:8081/actiondata', actionData);
+      const res = await axios.post(
+        "http://localhost:8081/actiondata",
+        actionData
+      );
 
       if (res.data.action === "on") {
         if (device === "fan") setFanStatus(true);
@@ -96,7 +97,7 @@ function Dashboard() {
       setLoading((prev) => ({ ...prev, [device]: false }));
     }
   };
-  
+
   return (
     <>
       {/* Header */}
@@ -109,7 +110,13 @@ function Dashboard() {
       </CHeader>
 
       {/* Body */}
-      <WidgetDropDown className="mb-4" temp={temperature} humidity={humidity} lux={lux} chartData={chartData}/>
+      <WidgetDropDown
+        className="mb-4"
+        temp={temperature}
+        humidity={humidity}
+        lux={lux}
+        chartData={chartData}
+      />
       <CCardBody>
         <CRow>
           <CCol xs={8}>
@@ -134,7 +141,7 @@ function Dashboard() {
                     data: chartData.humidity,
                     fill: true,
                     backgroundColor: "rgba(54, 162, 235, 0.2)",
-                    yAxisID: "y", 
+                    yAxisID: "y",
                     order: 3,
                   },
                   {
@@ -154,25 +161,25 @@ function Dashboard() {
                   x: {
                     grid: {
                       display: false,
-                    }
+                    },
                   },
                   y: {
-                    type: 'linear',
+                    type: "linear",
                     display: true,
-                    position: 'left',
+                    position: "left",
                     min: 0,
                     max: 100,
                     ticks: {
                       beginAtZero: true,
                     },
                     grid: {
-                      display: false
+                      display: false,
                     },
                   },
                   y1: {
-                    type: 'linear',
+                    type: "linear",
                     display: true,
-                    position: 'right',
+                    position: "right",
                     min: 0,
                     max: 1500,
                     grid: {
@@ -215,7 +222,9 @@ function Dashboard() {
               onMouseLeave={() => setIsHovered(false)}
             >
               <CButton
-                onClick={() => !loading.fan && handleAction("fan", fanStatus ? "off" : "on")}
+                onClick={() =>
+                  !loading.fan && handleAction("fan", fanStatus ? "off" : "on")
+                }
                 color={fanStatus ? "" : "secondary"}
                 className={
                   "w-100 h-100 position-relative d-flex align-items-center justify-content-center "
@@ -227,7 +236,13 @@ function Dashboard() {
                     fanStatus ? "spinning-fan" : ""
                   }`}
                 />
-                <span>{loading.fan ? "Loading..." : fanStatus ? "Fan: On" : "Fan: Off"}</span>
+                <span>
+                  {loading.fan
+                    ? "Loading..."
+                    : fanStatus
+                    ? "Fan: On"
+                    : "Fan: Off"}
+                </span>
               </CButton>
             </CCard>
 
@@ -237,7 +252,10 @@ function Dashboard() {
               style={{ height: "8rem", padding: 0 }}
             >
               <CButton
-                onClick={() => !loading.light && handleAction("light", lightStatus ? "off" : "on")}
+                onClick={() =>
+                  !loading.light &&
+                  handleAction("light", lightStatus ? "off" : "on")
+                }
                 color={lightStatus ? "warning" : "secondary"}
                 className="w-100 h-100 position-relative d-flex align-items-center justify-content-center"
                 style={{ fontSize: "1.5rem" }}
@@ -247,7 +265,13 @@ function Dashboard() {
                     lightStatus ? "shining-light" : ""
                   }`}
                 />
-                <span>{loading.light ? "Loading..." : lightStatus ? "Light: On" : "Light: Off"}</span>
+                <span>
+                  {loading.light
+                    ? "Loading..."
+                    : lightStatus
+                    ? "Light: On"
+                    : "Light: Off"}
+                </span>
               </CButton>
             </CCard>
 
@@ -257,7 +281,9 @@ function Dashboard() {
               style={{ height: "7.5rem", padding: 0 }}
             >
               <CButton
-                onClick={() => !loading.ac && handleAction("ac", acStatus ? "off" : "on")}
+                onClick={() =>
+                  !loading.ac && handleAction("ac", acStatus ? "off" : "on")
+                }
                 color={acStatus ? "info" : "secondary"}
                 className="w-100 h-100 position-relative d-flex align-items-center justify-content-center"
                 style={{ fontSize: "1.5rem" }}
@@ -267,7 +293,9 @@ function Dashboard() {
                     acStatus ? "blowing-air" : ""
                   }`}
                 />
-                <span>{loading.ac ? "Loading..." : acStatus ? "AC: On" : "AC: Off"}</span>
+                <span>
+                  {loading.ac ? "Loading..." : acStatus ? "AC: On" : "AC: Off"}
+                </span>
               </CButton>
             </CCard>
           </CCol>

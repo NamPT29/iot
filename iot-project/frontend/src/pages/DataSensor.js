@@ -281,6 +281,13 @@ function DataSensor() {
     });
   };
 
+  // Thêm hàm xử lý event Enter
+  const handleKeyPress = (e) => {
+    if (e.key === "Enter") {
+      handleSearch();
+    }
+  };
+
   return (
     <>
       <CHeader position="sticky" className="bg-white shadow-sm mb-4">
@@ -315,6 +322,7 @@ function DataSensor() {
             type="text"
             className="form-control"
             onChange={handleSearchTermChange}
+            onKeyPress={handleKeyPress} // Thêm dòng này
             placeholder="Tìm kiếm..."
           />
         </div>

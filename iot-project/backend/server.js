@@ -276,79 +276,21 @@ app.post("/actiondata", async (req, res) => {
   }
 });
 
-// app.get("/sensor_search", (req, res) => {
-//   const {
-//     parameterFilter,
-//     dateFilter,
-//     searchTerm,
-//     pageSize = 10,
-//     currentPage = 1,
-//   } = req.query;
-//   console.log(req.query);
-
-//   let query = "SELECT * FROM data_sensor";
-//   if (searchTerm && searchTerm !== "undefined") {
-//     if (parameterFilter) query += " WHERE ";
-//     if (parameterFilter) {
-//       if (parameterFilter === "temp")
-//         query += `ROUND(temperature, 1) = ${searchTerm} `;
-//       if (parameterFilter === "humidity") query += `humidity = ${searchTerm} `;
-//       if (parameterFilter === "lux") query += `ROUND(lux, 1) = ${searchTerm} `;
-//     } else {
-//       query += ` WHERE (ROUND(temperature, 1) = ${searchTerm} OR humidity = ${searchTerm} OR ROUND(lux, 1) = ${searchTerm})`;
-//     }
-//   }
-
-//   if ((dateFilter && searchTerm === "undefined") || (!searchTerm && dateFilter))
-//     query += ` WHERE date >= '${dateFilter} 00:00:00' AND date <= '${dateFilter} 23:59:59'`;
-//   else if (dateFilter && searchTerm) {
-//     query += ` AND date >= '${dateFilter} 00:00:00' AND date <= '${dateFilter} 23:59:59'`;
-//   }
-//   query += " ORDER BY ID DESC ";
-
-//   // Pagination logic
-//   const limit = parseInt(pageSize);
-//   const offset = (parseInt(currentPage) - 1) * limit;
-//   query += ` LIMIT ${limit} OFFSET ${offset}`;
-
-//   console.log(query);
-//   // query db ;
-//   db.query(query, (err, result) => {
-//     if (err) {
-//       console.error("Error executing SQL query:", err);
-//       return res.status(500).json({ error: "Error executing SQL query" });
-//     }
-
-//     const totalRows = result.length;
-
-//     const data = result.map((row) => {
-//       const dateObj = new Date(row.date + "Z");
-//       const formattedDate = `${dateObj.getUTCFullYear()}-${String(
-//         dateObj.getUTCMonth() + 1
-//       ).padStart(2, "0")}-${String(dateObj.getUTCDate()).padStart(
-//         2,
-//         "0"
-//       )} ${String(dateObj.getUTCHours()).padStart(2, "0")}:${String(
-//         dateObj.getUTCMinutes()
-//       ).padStart(2, "0")}:${String(dateObj.getUTCSeconds()).padStart(2, "0")}`;
-//       return {
-//         id: row.id,
-//         temperature: row.temperature,
-//         humidity: row.humidity,
-//         lux: row.lux,
-//         date: formattedDate,
-//       };
-//     });
-//     dataSensor = data;
-//     return res.json({data, totalRows});
-//   });
-// });
-
-const isDate = (searchTerm) => {
-  // Regex to check if searchTerm is a date in the format YYYY-MM-DD or YYYY-MM-DD HH:MM:SS
-  return /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/.test(searchTerm);
+/* =========================
+   SEARCH HELPERS (ĐÃ CHỈNH)
+========================= */
+// Chấp nhận YYYY-MM-DD | YYYY-MM-DD HH:mm | YYYY-MM-DD HH:mm:ss
+const isDate = (s) => {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(s) ||
+    /^\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}$/.test(s) ||
+    /^\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}$/.test(s)
+  );
 };
 
+// =========================
+// Sensor search (ĐÃ CHỈNH)
+// =========================
 app.get("/sensor_search", (req, res) => {
   let {
     parameterFilter,
@@ -358,75 +300,94 @@ app.get("/sensor_search", (req, res) => {
     currentPage = 1,
   } = req.query;
 
-  console.log(req.query);
+  const tmp = String(searchTerm || "").trim();
 
   let baseQuery = "SELECT * FROM data_sensor";
   let countQuery = "SELECT COUNT(*) AS total FROM data_sensor";
-  let whereClause = "";
 
-  const tmp = String(searchTerm || "").trim();
+  // Gom tất cả điều kiện vào mảng để ghép WHERE ... AND ...
+  const wheres = [];
+  const whereParams = [];
 
+  // -------------------------
   // Search term logic
-  if (tmp.length > 8) {
+  // -------------------------
+  if (tmp) {
     if (isDate(tmp)) {
-      whereClause += ` WHERE date LIKE '${tmp}%' `;
-    } else if (parameterFilter) {
-      whereClause += " WHERE ";
-      if (parameterFilter === "temp") {
-        whereClause += `ROUND(temperature, 1) = ${tmp} `;
-      } else if (parameterFilter === "humidity") {
-        whereClause += `humidity = ${tmp} `;
-      } else if (parameterFilter === "lux") {
-        whereClause += `ROUND(lux, 1) = ${tmp} `;
+      // YYYY-MM-DD HH:mm:ss -> match chính xác
+      if (/^\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}$/.test(tmp)) {
+        wheres.push(`date = ?`);
+        whereParams.push(tmp);
       }
-    } else if (searchTerm !== "undefined" && searchTerm) {
-      whereClause += ` WHERE (ROUND(temperature, 1) = ${tmp} OR humidity = ${tmp} OR ROUND(lux, 1) = ${tmp}) `;
+      // YYYY-MM-DD HH:mm -> BỎ GIÂY, match cả phút (00..59)  ✅
+      else if (/^\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}$/.test(tmp)) {
+        wheres.push(`date BETWEEN ? AND ?`);
+        whereParams.push(`${tmp}:00`, `${tmp}:59`);
+      }
+      // YYYY-MM-DD -> match cả ngày
+      else if (/^\d{4}-\d{2}-\d{2}$/.test(tmp)) {
+        wheres.push(`date >= ? AND date <= ?`);
+        whereParams.push(`${tmp} 00:00:00`, `${tmp} 23:59:59`);
+      } else {
+        // fallback
+        wheres.push(`date LIKE ?`);
+        whereParams.push(`${tmp}%`);
+      }
+    } else if (parameterFilter) {
+      if (parameterFilter === "temp") {
+        wheres.push(`ROUND(temperature, 1) = ?`);
+        whereParams.push(Number(tmp));
+      } else if (parameterFilter === "humidity") {
+        wheres.push(`humidity = ?`);
+        whereParams.push(Number(tmp));
+      } else if (parameterFilter === "lux") {
+        wheres.push(`ROUND(lux, 1) = ?`);
+        whereParams.push(Number(tmp));
+      }
+    } else {
+      // không có filter, chỉ search trực tiếp theo 3 chỉ số
+      wheres.push(
+        `(ROUND(temperature,1) = ? OR humidity = ? OR ROUND(lux,1) = ?)`
+      );
+      const num = Number(tmp);
+      whereParams.push(num, num, num);
     }
   }
 
-  // Device filter logic, this would be similar to your history_search logic
-  if (!tmp && parameterFilter) {
-    whereClause += " WHERE ";
-    if (parameterFilter === "temp") {
-      whereClause += `ROUND(temperature, 1) = ${tmp} `;
-    } else if (parameterFilter === "humidity") {
-      whereClause += `humidity = ${tmp} `;
-    } else if (parameterFilter === "lux") {
-      whereClause += `ROUND(lux, 1) = ${tmp} `;
-    }
+  // -------------------------
+  // Date filter logic (lọc theo ngày)
+  // -------------------------
+  if (dateFilter) {
+    wheres.push(`date >= ? AND date <= ?`);
+    whereParams.push(`${dateFilter} 00:00:00`, `${dateFilter} 23:59:59`);
   }
 
-  // Date filter logic
-  if (
-    (dateFilter && !searchTerm && !parameterFilter) ||
-    (!searchTerm && dateFilter && !parameterFilter)
-  ) {
-    whereClause += ` WHERE date >= '${dateFilter} 00:00:00' AND date <= '${dateFilter} 23:59:59'`;
-  } else if (dateFilter && (searchTerm || parameterFilter)) {
-    whereClause += ` AND date >= '${dateFilter} 00:00:00' AND date <= '${dateFilter} 23:59:59'`;
-  }
+  // -------------------------
+  // Build query + pagination
+  // -------------------------
+  const whereClause = wheres.length ? ` WHERE ${wheres.join(" AND ")}` : "";
+  const limit = parseInt(pageSize, 10);
+  const offset = (parseInt(currentPage, 10) - 1) * limit;
 
-  const limit = parseInt(pageSize);
-  const offset = (parseInt(currentPage) - 1) * limit;
+  const finalCountQuery = countQuery + whereClause;
+  const finalDataQuery =
+    baseQuery + whereClause + " ORDER BY id DESC LIMIT ? OFFSET ?";
 
-  // Add where clause to base and count queries
-  countQuery += whereClause;
-  baseQuery += whereClause + " ORDER BY ID DESC LIMIT ? OFFSET ?";
+  console.log("COUNT:", finalCountQuery, whereParams);
+  console.log("DATA:", finalDataQuery, [...whereParams, limit, offset]);
 
-  console.log(countQuery);
-
-  // Query for total records
-  db.query(countQuery, (err, countResult) => {
+  // -------------------------
+  // Query DB
+  // -------------------------
+  db.query(finalCountQuery, whereParams, (err, countResult) => {
     if (err) {
       console.error("Error executing count query:", err);
       return res.status(500).json({ error: "Error executing count query" });
     }
 
-    const totalRows = countResult[0].total; // Assuming `total` is the first field
-    console.log(baseQuery);
+    const totalRows = countResult[0]?.total || 0;
 
-    // Query for paginated results
-    db.query(baseQuery, [limit, offset], (err, result) => {
+    db.query(finalDataQuery, [...whereParams, limit, offset], (err, result) => {
       if (err) {
         console.error("Error executing SQL query:", err);
         return res.status(500).json({ error: "Error executing SQL query" });
@@ -454,79 +415,129 @@ app.get("/sensor_search", (req, res) => {
           date: formattedDate,
         };
       });
-      dataSensor = data;
-      return res.json({ data, totalRows, pageSize });
+
+      return res.json({ data, totalRows, pageSize: limit });
     });
   });
 });
 
+// =========================
+// Action History search (ĐÃ SỬA LẠI)
+// =========================
 app.get("/history_search", (req, res) => {
-  const {
+  let {
     deviceFilter,
+    actionFilter,
     dateFilter,
     searchTerm,
     pageSize = 10,
     currentPage = 1,
   } = req.query;
-  console.log(req.query);
+
+  const tmp = String(searchTerm || "").trim();
 
   let baseQuery = "SELECT * FROM action_history";
   let countQuery = "SELECT COUNT(*) AS total FROM action_history";
-  let whereClause = "";
 
-  const tmp = String(searchTerm || "").trim();
-  if (tmp.length > 8) {
-    whereClause += ` WHERE Date LIKE '%${tmp}%' `;
-    if (deviceFilter) {
-      whereClause += `AND device = '${deviceFilter}'`;
-    }
-  } else {
-    if (searchTerm && searchTerm !== "undefined") {
-      if (deviceFilter) whereClause += " WHERE ";
-      if (deviceFilter) {
-        if (deviceFilter === "đèn") whereClause += `device = "Đèn" `;
-        if (deviceFilter === "điều hoà") whereClause += `device = "Điều hoà" `;
-        if (deviceFilter === "quạt") whereClause += `device = "Quạt" `;
-        whereClause += `AND action = '${tmp}' `;
+  // Gom tất cả điều kiện vào mảng để ghép WHERE ... AND ...
+  const wheres = [];
+  const whereParams = [];
+
+  // -------------------------
+  // Search term logic
+  // -------------------------
+  if (tmp) {
+    if (isDate(tmp)) {
+      // YYYY-MM-DD HH:mm:ss -> match chính xác
+      if (/^\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}$/.test(tmp)) {
+        wheres.push(`date = ?`);
+        whereParams.push(tmp);
       }
-    } else if (!searchTerm && deviceFilter) {
-      whereClause += " WHERE ";
-      if (deviceFilter === "đèn") whereClause += `device = "Đèn" `;
-      if (deviceFilter === "điều hoà") whereClause += `device = "Điều hoà" `;
-      if (deviceFilter === "quạt") whereClause += `device = "Quạt" `;
+      // YYYY-MM-DD HH:mm -> BỎ GIÂY, match cả phút (00..59)
+      else if (/^\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}$/.test(tmp)) {
+        wheres.push(`date BETWEEN ? AND ?`);
+        whereParams.push(`${tmp}:00`, `${tmp}:59`);
+      }
+      // YYYY-MM-DD -> match cả ngày
+      else if (/^\d{4}-\d{2}-\d{2}$/.test(tmp)) {
+        wheres.push(`date >= ? AND date <= ?`);
+        whereParams.push(`${tmp} 00:00:00`, `${tmp} 23:59:59`);
+      } else {
+        // fallback
+        wheres.push(`date LIKE ?`);
+        whereParams.push(`${tmp}%`);
+      }
+    } else {
+      // Tìm kiếm theo device hoặc action
+      wheres.push(`(device LIKE ? OR action LIKE ?)`);
+      whereParams.push(`%${tmp}%`, `%${tmp}%`);
     }
   }
 
-  if (
-    (dateFilter && searchTerm === "undefined" && !deviceFilter) ||
-    (!searchTerm && dateFilter && !deviceFilter)
-  ) {
-    whereClause += ` WHERE Date >= '${dateFilter} 00:00:00' AND Date <= '${dateFilter} 23:59:59'`;
-  } else if ((dateFilter && searchTerm) || (dateFilter && deviceFilter)) {
-    whereClause += ` AND Date >= '${dateFilter} 00:00:00' AND Date <= '${dateFilter} 23:59:59'`;
+  // -------------------------
+  // Device filter logic
+  // -------------------------
+  if (deviceFilter && deviceFilter !== "undefined") {
+    let deviceName = "";
+    if (deviceFilter === "đèn") deviceName = "Đèn";
+    else if (deviceFilter === "điều hoà") deviceName = "Điều hoà";
+    else if (deviceFilter === "quạt") deviceName = "Quạt";
+
+    if (deviceName) {
+      wheres.push(`device = ?`);
+      whereParams.push(deviceName);
+    }
   }
 
-  const limit = parseInt(pageSize);
-  const offset = (parseInt(currentPage) - 1) * limit;
+  // -------------------------
+  // Action filter logic (THÊM MỚI)
+  // -------------------------
+  if (actionFilter && actionFilter !== "undefined") {
+    let actionName = "";
+    if (actionFilter === "bật" || actionFilter === "on") actionName = "Bật";
+    else if (actionFilter === "tắt" || actionFilter === "off")
+      actionName = "Tắt";
 
-  // Add the where clause to both queries
-  countQuery += whereClause;
-  baseQuery += whereClause + " ORDER BY ID DESC LIMIT ? OFFSET ?";
+    if (actionName) {
+      wheres.push(`action = ?`);
+      whereParams.push(actionName);
+    }
+  }
 
-  console.log(countQuery);
+  // -------------------------
+  // Date filter logic (lọc theo ngày)
+  // -------------------------
+  if (dateFilter && dateFilter !== "undefined") {
+    wheres.push(`date >= ? AND date <= ?`);
+    whereParams.push(`${dateFilter} 00:00:00`, `${dateFilter} 23:59:59`);
+  }
 
-  // Query for total records
-  db.query(countQuery, (err, countResult) => {
+  // -------------------------
+  // Build query + pagination
+  // -------------------------
+  const whereClause = wheres.length ? ` WHERE ${wheres.join(" AND ")}` : "";
+  const limit = parseInt(pageSize, 10);
+  const offset = (parseInt(currentPage, 10) - 1) * limit;
+
+  const finalCountQuery = countQuery + whereClause;
+  const finalDataQuery =
+    baseQuery + whereClause + " ORDER BY id DESC LIMIT ? OFFSET ?";
+
+  console.log("COUNT:", finalCountQuery, whereParams);
+  console.log("DATA:", finalDataQuery, [...whereParams, limit, offset]);
+
+  // -------------------------
+  // Query DB
+  // -------------------------
+  db.query(finalCountQuery, whereParams, (err, countResult) => {
     if (err) {
       console.error("Error executing count query:", err);
       return res.status(500).json({ error: "Error executing count query" });
     }
 
-    const totalRows = countResult[0].total; // Assuming `total` is the first field
-    console.log(baseQuery);
+    const totalRows = countResult[0]?.total || 0;
 
-    // Query for paginated results
-    db.query(baseQuery, [limit, offset], (err, result) => {
+    db.query(finalDataQuery, [...whereParams, limit, offset], (err, result) => {
       if (err) {
         console.error("Error executing SQL query:", err);
         return res.status(500).json({ error: "Error executing SQL query" });
@@ -553,8 +564,9 @@ app.get("/history_search", (req, res) => {
           date: formattedDate,
         };
       });
+
       actionHistory = data;
-      return res.json({ data, totalRows, pageSize });
+      return res.json({ data, totalRows, pageSize: limit });
     });
   });
 });
